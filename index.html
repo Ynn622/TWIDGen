@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>身分證產生 & 檢核器</title>
+    <link rel="icon" type="image/png" href="https://cdn-icons-png.flaticon.com/512/1828/1828451.png">
+
+    <script>
+        window.tailwind = window.tailwind || {};
+        tailwind.config = {
+            darkMode: "class"
+        };
+
+        (() => {
+            let savedTheme = null;
+            try {
+                savedTheme = localStorage.getItem("theme");
+            } catch {
+                savedTheme = null;
+            }
+
+            const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+            document.documentElement.classList.toggle("dark", savedTheme ? savedTheme === "dark" : prefersDark);
+        })();
+    </script>
+
+    <!-- Tailwind CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- Toastify CDN -->
+    <link rel="stylesheet" type="text/css"
+        href="https://cdnjs.cloudflare.com/ajax/libs/toastify-js/1.12.0/toastify.min.css" />
+    <script type="text/javascript"
+        src="https://cdnjs.cloudflare.com/ajax/libs/toastify-js/1.12.0/toastify.min.js"></script>
+
+    <!-- FontAwesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.0.1/css/all.min.css" />
+
+    <style>
+        :root {
+            color-scheme: light;
+            --page-from: #818cf8;
+            --page-to: #6366f1;
+            --card: #ffffff;
+            --card-shadow: rgba(15, 23, 42, 0.16);
+            --text: #111827;
+            --heading: #374151;
+            --muted: #4b5563;
+            --field: #ffffff;
+            --field-border: #d1d5db;
+            --placeholder: #9ca3af;
+            --table-head: #f9fafb;
+            --table-border: #e5e7eb;
+            --toggle: #e5e7eb;
+            --theme-button: rgba(255, 255, 255, 0.85);
+            --theme-button-hover: #ffffff;
+            --theme-button-border: rgba(255, 255, 255, 0.7);
+        }
+
+        html.dark {
+            color-scheme: dark;
+            --page-from: #111827;
+            --page-to: #334155;
+            --card: #0f172a;
+            --card-shadow: rgba(2, 6, 23, 0.4);
+            --text: #e2e8f0;
+            --heading: #f8fafc;
+            --muted: #cbd5e1;
+            --field: #1e293b;
+            --field-border: #475569;
+            --placeholder: #94a3b8;
+            --table-head: #1e293b;
+            --table-border: #334155;
+            --toggle: #334155;
+            --theme-button: rgba(30, 41, 59, 0.9);
+            --theme-button-hover: #334155;
+            --theme-button-border: #475569;
+        }
+
+        /* 讓表格可在小螢幕下水平滾動 */
+        .table-container {
+            overflow-x: auto;
+            width: 100%;
+        }
+    </style>
+</head>
+
+<body class="min-h-screen bg-gradient-to-br from-[var(--page-from)] to-[var(--page-to)] px-4 py-8 text-sm text-[var(--text)] transition-colors duration-300 sm:py-10 sm:text-base md:py-16">
+
+    <main class="mx-auto flex w-full max-w-xl flex-col items-center gap-4 sm:gap-6">
+    <div class="relative flex w-full justify-end gap-2">
+        <button id="resetButton" type="button"
+            class="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-red-500 bg-red-500 px-3 py-1.5 text-xs font-bold text-white shadow-lg transition hover:border-red-600 hover:bg-red-600 sm:min-h-10 sm:gap-2 sm:px-4 sm:py-2 sm:text-sm">
+            <i class="fa-solid fa-rotate-left" aria-hidden="true"></i>
+            <span>重置</span>
+        </button>
+        <button id="themeToggle" type="button"
+        class="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-[var(--theme-button-border)] bg-[var(--theme-button)] px-3 py-1.5 text-xs font-bold text-[var(--heading)] shadow-lg transition hover:bg-[var(--theme-button-hover)] sm:min-h-10 sm:gap-2 sm:px-4 sm:py-2 sm:text-sm"
+        aria-label="切換深淺色模式" aria-pressed="false">
+        <i id="themeIcon" class="fa-solid fa-moon" aria-hidden="true"></i>
+        <span id="themeLabel">深色</span>
+        </button>
+        <button id="helpButton" type="button"
+            class="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[var(--theme-button-border)] bg-[var(--theme-button)] text-sm font-bold text-[var(--heading)] shadow-lg transition hover:bg-[var(--theme-button-hover)] sm:h-10 sm:w-10"
+            aria-label="查看功能說明" aria-expanded="false" aria-controls="helpPanel">
+            ?
+        </button>
+        <div id="helpPanel"
+            class="absolute right-0 top-12 z-10 hidden w-100 rounded-lg border border-[var(--table-border)] bg-[var(--card)] p-4 text-left text-sm text-[var(--text)] shadow-xl shadow-[var(--card-shadow)]">
+            <h3 class="mb-2 font-bold text-[var(--heading)]">功能說明</h3>
+            <ul class="list-disc space-y-1 pl-5">
+                <li>依地區與性別產生有效台灣身分證字號。</li>
+                <li>生成紀錄會保存在瀏覽器 localStorage。</li>
+                <li>檢核器只允許輸入英文與數字，並自動轉大寫。</li>
+                <li>重置：清空紀錄與表單。</li>
+            </ul>
+        </div>
+    </div>
+
+    <!-- 生成器 -->
+    <section class="bg-[var(--card)] px-4 py-6 rounded-xl shadow-xl shadow-[var(--card-shadow)] w-full text-center transition-colors duration-300 sm:px-6 sm:py-8" aria-labelledby="generatorTitle">
+        <h2 class="mb-4 text-xl font-bold text-[var(--heading)] sm:text-2xl">
+            <i class="fa-solid fa-square-plus" aria-hidden="true"></i>
+            <span id="generatorTitle">台灣身分證 產生器</span>
+        </h2>
+
+        <div class="flex flex-col justify-center gap-3 mb-4 sm:flex-row sm:gap-4">
+            <label for="birthPlace" class="sr-only">發證地區</label>
+            <select id="birthPlace" class="min-h-9 rounded border border-[var(--field-border)] bg-[var(--field)] p-1.5 text-sm text-[var(--text)] transition-colors sm:min-h-10 sm:p-2 sm:text-base">
+                <option value="A">台北市 (A)</option>
+                <option value="B">台中市 (B)</option>
+                <option value="C">基隆市 (C)</option>
+                <option value="D">台南市 (D)</option>
+                <option value="E">高雄市 (E)</option>
+                <option value="F">新北市 (F)</option>
+                <option value="G">宜蘭縣 (G)</option>
+                <option value="H">桃園市 (H)</option>
+                <option value="I">嘉義市 (I)</option>
+                <option value="J">新竹縣 (J)</option>
+                <option value="K">苗栗縣 (K)</option>
+                <option value="L">台中縣 (L) 停用</option>
+                <option value="M">南投縣 (M)</option>
+                <option value="N">彰化縣 (N)</option>
+                <option value="O">新竹市 (O)</option>
+                <option value="P">雲林縣 (P)</option>
+                <option value="Q">嘉義縣 (Q)</option>
+                <option value="R">台南縣 (R) 停用</option>
+                <option value="S">高雄縣 (S) 停用</option>
+                <option value="T">屏東縣 (T)</option>
+                <option value="U">花蓮縣 (U)</option>
+                <option value="V">台東縣 (V)</option>
+                <option value="W">金門縣 (W)</option>
+                <option value="X">澎湖縣 (X)</option>
+                <option value="Y">陽明山 (Y) 停用</option>
+                <option value="Z">連江縣 (Z)</option>
+            </select>
+            <!-- 性別按鈕 -->
+            <div class="flex rounded-full bg-[var(--toggle)] p-0.5 shadow-inner transition-colors" role="group" aria-label="性別">
+                <button id="segMale"
+                    type="button"
+                    class="flex-1 rounded-full px-3 py-1.5 text-sm font-bold text-[var(--muted)] transition-all duration-200 data-[active=true]:bg-blue-500 data-[active=true]:text-white sm:px-4 sm:py-2 sm:text-base"
+                    onclick="setGender(1)">
+                    男性
+                </button>
+
+                <button id="segFemale"
+                    type="button"
+                    class="flex-1 rounded-full px-3 py-1.5 text-sm font-bold text-[var(--muted)] transition-all duration-200 data-[active=true]:bg-pink-400 data-[active=true]:text-white sm:px-4 sm:py-2 sm:text-base"
+                    onclick="setGender(2)">
+                    女性
+                </button>
+            </div>
+            <input type="hidden" id="gender" value="1">
+
+            <button type="button" onclick="generateId()" class="min-h-9 rounded bg-green-500 px-3 py-1.5 text-sm text-white transition hover:bg-green-600 sm:min-h-10 sm:px-4 sm:py-2 sm:text-base">
+                生成
+            </button>
+        </div>
+
+        <div class="table-container">
+            <table class="min-w-full table-auto border-collapse table text-[var(--text)]">
+                <thead>
+                    <tr class="bg-[var(--table-head)]">
+                        <th scope="col" class="border border-[var(--table-border)] px-2 py-2 text-sm sm:px-4 sm:text-base">生成時間</th>
+                        <th scope="col" class="border border-[var(--table-border)] px-2 py-2 text-sm sm:px-4 sm:text-base">性別</th>
+                        <th scope="col" class="border border-[var(--table-border)] px-2 py-2 text-sm sm:px-4 sm:text-base">身分證</th>
+                        <th scope="col" class="border border-[var(--table-border)] px-2 py-2 text-sm sm:px-4 sm:text-base">操作</th>
+                    </tr>
+                </thead>
+                <tbody id="resultTable">
+                    <!-- 生成的結果將顯示在這裡 -->
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <!-- 檢核器 -->
+    <section class="bg-[var(--card)] p-6 rounded-xl shadow-xl shadow-[var(--card-shadow)] w-full text-center transition-colors duration-300 sm:p-8" aria-labelledby="validatorTitle">
+        <h2 class="mb-4 text-xl font-bold text-[var(--heading)] sm:text-2xl">
+            <i class="fa-solid fa-user-check" aria-hidden="true"></i>
+            <span id="validatorTitle">台灣身分證 檢核器</span>
+        </h2>
+        <div class="flex flex-col justify-center gap-3 mb-4 sm:flex-row sm:gap-4">
+            <label for="idInput" class="sr-only">身分證號</label>
+            <input id="idInput" type="text" maxlength="10" inputmode="text" autocomplete="off" pattern="[A-Za-z0-9]*"
+                class="w-full rounded border border-[var(--field-border)] bg-[var(--field)] p-1.5 text-sm uppercase text-[var(--text)] transition-colors placeholder:text-[var(--placeholder)] sm:w-2/3 sm:p-2 sm:text-base" placeholder="請輸入身分證號（僅可輸入英文、數字）">
+
+            <button type="button" onclick="validateId()" class="rounded bg-blue-500 px-3 py-1.5 text-sm text-white transition hover:bg-blue-600 sm:px-4 sm:py-2 sm:text-base">
+                檢查
+            </button>
+        </div>
+        <div class="mt-4 min-h-7 text-base font-bold sm:text-lg" id="checkResult" aria-live="polite"></div>
+    </section>
+    </main>
+
+    <!-- JS -->
+    <script>
+        // 顯示右上角提示訊息。
+        function toast(msg, color = "#4CAF50") {
+            if (typeof Toastify !== "function") {
+                console.log(msg);
+                return;
+            }
+
+            Toastify({
+                text: msg,
+                duration: 2500,
+                gravity: "top",
+                position: "right",
+                close: true,
+                backgroundColor: color
+            }).showToast();
+        }
+
+        // 依目前主題更新按鈕圖示和文字。
+        function updateThemeToggle() {
+            const isDark = document.documentElement.classList.contains("dark");
+            const themeToggle = document.getElementById("themeToggle");
+            const themeIcon = document.getElementById("themeIcon");
+            const themeLabel = document.getElementById("themeLabel");
+
+            themeToggle.setAttribute("aria-pressed", String(isDark));
+            themeIcon.className = isDark ? "fa-solid fa-sun" : "fa-solid fa-moon";
+            themeLabel.textContent = isDark ? "淺色" : "深色";
+        }
+
+        // 切換並記住深淺色偏好。
+        function setTheme(theme) {
+            document.documentElement.classList.toggle("dark", theme === "dark");
+            try {
+                localStorage.setItem("theme", theme);
+            } catch {
+                console.log(`Theme changed to ${theme}`);
+            }
+            updateThemeToggle();
+        }
+
+        // 在深色與淺色之間切換。
+        function toggleTheme() {
+            const nextTheme = document.documentElement.classList.contains("dark") ? "light" : "dark";
+            setTheme(nextTheme);
+        }
+
+        // 開關功能說明面板。
+        function toggleHelpPanel() {
+            const helpButton = document.getElementById("helpButton");
+            const helpPanel = document.getElementById("helpPanel");
+            const isOpen = helpPanel.classList.toggle("hidden") === false;
+
+            helpButton.setAttribute("aria-expanded", String(isOpen));
+        }
+
+        const idStorageKey = "taiwanIdRecords";
+
+        // 從 localStorage 讀取已生成紀錄。
+        function getIdRecords() {
+            try {
+                const records = JSON.parse(localStorage.getItem(idStorageKey)) || [];
+                return Array.isArray(records) ? records : [];
+            } catch {
+                return [];
+            }
+        }
+
+        // 將生成紀錄寫回 localStorage。
+        function saveIdRecords(records) {
+            try {
+                localStorage.setItem(idStorageKey, JSON.stringify(records));
+            } catch {
+                console.log("ID records could not be saved");
+            }
+        }
+
+        // 用儲存紀錄重畫表格。
+        function renderIdRecords() {
+            const resultTable = document.getElementById("resultTable");
+            resultTable.replaceChildren();
+            getIdRecords().forEach(appendResultRow);
+        }
+
+        // 還原表單設定並清空紀錄。
+        function resetAll() {
+            document.getElementById("birthPlace").value = "A";
+            document.getElementById("idInput").value = "";
+            document.getElementById("checkResult").replaceChildren();
+            document.getElementById("resultTable").replaceChildren();
+            saveIdRecords([]);
+            setGender(1);
+            toast("已重置設定並清空紀錄", "#f59e0b");
+        }
+
+        // 更新性別選擇狀態。
+        function setGender(g) {
+            document.getElementById("gender").value = g;
+
+            const male = document.getElementById("segMale");
+            const female = document.getElementById("segFemale");
+
+            male.setAttribute("aria-pressed", String(g === 1));
+            female.setAttribute("aria-pressed", String(g === 2));
+            male.dataset.active = String(g === 1);
+            female.dataset.active = String(g === 2);
+        }
+
+        // 依地區與性別產生有效身分證字號。
+        function generateId() {
+            const birthPlace = document.getElementById("birthPlace").value;
+            const gender = Number(document.getElementById("gender").value);
+
+            let result = birthPlace;
+            let checknum = 0;
+
+            const letterToNumber = {
+                A: 10, B: 11, C: 12, D: 13, E: 14, F: 15, G: 16, H: 17, I: 34, J: 18,
+                K: 19, L: 20, M: 21, N: 22, O: 35, P: 23, Q: 24, R: 25, S: 26, T: 27,
+                U: 28, V: 29, W: 32, X: 30, Y: 31, Z: 33
+            };
+
+            const t = letterToNumber[birthPlace];
+            checknum += Math.floor(t / 10);
+            checknum += (t % 10) * 9;
+
+            checknum += gender * 8;
+            result += gender;
+
+            for (let i = 2; i < 9; i++) {
+                const n = Math.floor(Math.random() * 10);
+                result += n;
+                checknum += n * (9 - i);
+            }
+
+            checknum = (10 - (checknum % 10)) % 10;
+            result += checknum;
+
+            // 生成結果時間
+            const currentDate = new Date();
+            const formattedDate = currentDate.toLocaleDateString("zh-TW");
+            const formattedTime = currentDate.toLocaleTimeString("zh-TW", { hour12: false });
+
+            const record = {
+                createdAt: `${formattedDate} ${formattedTime}`,
+                genderText: gender === 1 ? "男" : "女",
+                id: result
+            };
+
+            const records = getIdRecords();
+            records.unshift(record);
+            saveIdRecords(records);
+            renderIdRecords();
+
+            toast(`成功生成：${result}`);
+        }
+
+        // 將一筆紀錄新增到結果表格。
+        function appendResultRow({ createdAt, genderText, id }) {
+            const row = document.createElement("tr");
+            const values = [createdAt, genderText, id];
+
+            values.forEach((value) => {
+                const cell = document.createElement("td");
+                cell.className = "border border-[var(--table-border)] px-2 py-2 text-sm sm:px-4 sm:text-base";
+                cell.textContent = value;
+                row.appendChild(cell);
+            });
+
+            const actionCell = document.createElement("td");
+            actionCell.className = "border border-[var(--table-border)] px-2 py-2 text-sm whitespace-nowrap sm:px-4 sm:text-base";
+
+            const copyButton = document.createElement("button");
+            copyButton.type = "button";
+            copyButton.className = "text-blue-500 hover:text-blue-700 px-1";
+            copyButton.setAttribute("aria-label", `複製 ${id}`);
+            copyButton.innerHTML = '<i class="fa-solid fa-copy" aria-hidden="true"></i>';
+            copyButton.addEventListener("click", () => copyToClipboard(id));
+
+            const deleteButton = document.createElement("button");
+            deleteButton.type = "button";
+            deleteButton.className = "text-red-500 hover:text-red-700 px-1";
+            deleteButton.setAttribute("aria-label", `刪除 ${id}`);
+            deleteButton.innerHTML = '<i class="fa-solid fa-trash" aria-hidden="true"></i>';
+            deleteButton.addEventListener("click", () => deleteRecord(id));
+
+            actionCell.append(copyButton, deleteButton);
+            row.appendChild(actionCell);
+            document.getElementById("resultTable").prepend(row);
+        }
+
+        // 複製身分證字號到剪貼簿。
+        async function copyToClipboard(text) {
+            try {
+                await navigator.clipboard.writeText(text);
+                toast(`已複製身分證號：${text}`);
+            } catch {
+                toast("複製失敗，請手動選取複製", "#ff9800");
+            }
+        }
+
+        // 刪除指定身分證紀錄。
+        function deleteRecord(id) {
+            const records = getIdRecords();
+            const recordIndex = records.findIndex((record) => record.id === id);
+
+            if (recordIndex !== -1) {
+                records.splice(recordIndex, 1);
+                saveIdRecords(records);
+            }
+
+            renderIdRecords();
+            toast("已刪除身分證號！", "#ff4747");
+        }
+
+        // 檢查輸入的身分證格式與檢查碼。
+        function validateId() {
+            const input = document.getElementById("idInput");
+            const id = input.value.trim().toUpperCase();
+            const regex = /^[A-Z][1-2][0-9]{8}$/;
+
+            input.value = id;
+
+            if (id.length !== 10) {
+                document.getElementById("checkResult").innerHTML =
+                    `<span class="text-red-500"><i class="fa-solid fa-circle-xmark" aria-hidden="true"></i> 輸入未滿10碼</span>`;
+                return;
+            }
+            if (!regex.test(id)) {
+                document.getElementById("checkResult").innerHTML =
+                    `<span class="text-red-500"><i class="fa-solid fa-circle-xmark" aria-hidden="true"></i> 格式不正確</span>`;
+                return;
+            } 
+
+            if (checkTaiwanId(id)) {
+                document.getElementById("checkResult").innerHTML =
+                    `<span class="text-green-600"><i class="fa-solid fa-circle-check" aria-hidden="true"></i> 有效的身分證號碼</span>`;
+            } else {
+                document.getElementById("checkResult").innerHTML =
+                    `<span class="text-red-500"><i class="fa-solid fa-circle-xmark" aria-hidden="true"></i> 無效的身分證號碼</span>`;
+            }
+        }
+
+        // 使用台灣身分證檢查碼公式驗證。
+        function checkTaiwanId(id) {
+            let conver = "ABCDEFGHJKLMNPQRSTUVXYWZIO";
+            let weights = [1, 9, 8, 7, 6, 5, 4, 3, 2, 1, 1];
+
+            id = String(conver.indexOf(id[0]) + 10) + id.slice(1);
+
+            let sum = 0;
+            for (let i = 0; i < id.length; i++) {
+                sum += parseInt(id[i]) * weights[i];
+            }
+            return sum % 10 === 0;
+        }
+
+        setGender(1);
+        updateThemeToggle();
+        renderIdRecords();
+
+        document.getElementById("resetButton").addEventListener("click", resetAll);
+        document.getElementById("helpButton").addEventListener("click", toggleHelpPanel);
+        document.getElementById("themeToggle").addEventListener("click", toggleTheme);
+
+        document.getElementById("idInput").addEventListener("input", (event) => {
+            const originalValue = event.target.value;
+            const filteredValue = originalValue.replace(/[^a-zA-Z0-9]/g, "");
+
+            if (originalValue !== filteredValue) {
+                toast("禁止輸入非英文數字", "#f59e0b");
+            }
+
+            event.target.value = filteredValue.toUpperCase();
+        });
+
+        document.getElementById("idInput").addEventListener("keydown", (event) => {
+            if (event.key === "Enter") {
+                validateId();
+            }
+        });
+    </script>
+
+</body>
+
+</html>
